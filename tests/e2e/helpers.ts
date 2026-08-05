@@ -19,14 +19,27 @@ export const FIXED_TODAY = '2026-08-05'
  * 在頁面腳本執行前設定 localStorage 初始狀態。
  * @param state 傳入物件則寫入該狀態；傳入 null 代表「明確設為空」（首次啟動情境）。
  *              不呼叫本函式與呼叫它並傳 null 是兩回事 —— 後者才有斷言價值。
+ *
+ * **只在該分頁的第一次導航生效**（以 sessionStorage 旗標守衛）。
+ * `addInitScript` 會在**每一次**導航前執行，包含 `page.reload()` —— 若不守衛，
+ * AC-05 驗證持久化時的重載會再次清掉 localStorage，應用重新 seed，
+ * 看起來像「持久化壞掉」，實際上是測試自己把資料抹了。
+ * 這正是 SD §7.1 落差 G6「測試 harness 自身的 D7」所指的情形：
+ * harness 讓被測程式收到與作者意圖不符的輸入。
  */
 export async function seedStorage(page: Page, state: object | null): Promise<void> {
   await page.addInitScript(
-    ({ key, payload }: { key: string; payload: string | null }) => {
+    ({ key, payload, guard }: { key: string; payload: string | null; guard: string }) => {
+      if (window.sessionStorage.getItem(guard)) return
+      window.sessionStorage.setItem(guard, '1')
       window.localStorage.removeItem(key)
       if (payload !== null) window.localStorage.setItem(key, payload)
     },
-    { key: STORAGE_KEY, payload: state === null ? null : JSON.stringify(state) },
+    {
+      key: STORAGE_KEY,
+      payload: state === null ? null : JSON.stringify(state),
+      guard: '__e2e_seeded__',
+    },
   )
 }
 
@@ -35,9 +48,16 @@ export async function readStorageRaw(page: Page): Promise<string | null> {
   return page.evaluate((key: string) => window.localStorage.getItem(key), STORAGE_KEY)
 }
 
-/** 安裝固定時鐘並導航至首頁。所有測試一律經由本函式進入應用。 */
+/**
+ * 安裝固定時鐘並導航至首頁。所有測試一律經由本函式進入應用。
+ *
+ * 用 `clock.install()` 而非只有 `setFixedTime()`：前者以 init script 形式安裝，
+ * **能跨頁面重載存活**。AC-05 會 `page.reload()` 驗證持久化，若時鐘沒撐過重載，
+ * 應用的「今日」會退回真實系統日期，導致定位日期與待辦日期對不上 ——
+ * 那會被誤讀成「持久化壞了」，實際上是測試環境的時鐘沒撐住（落差 G4）。
+ */
 export async function gotoApp(page: Page): Promise<void> {
-  await page.clock.setFixedTime(FIXED_NOW)
+  await page.clock.install({ time: FIXED_NOW })
   await page.goto('/')
 }
 

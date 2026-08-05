@@ -25,15 +25,23 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
 
+  /**
+   * 預設只跑內建 Chromium。
+   *
+   * NFR-08 要求於 Chrome 與 Edge 各驗一次，但那兩個 project 依賴本機實際安裝的
+   * 瀏覽器 —— 若無條件列入，未安裝 Chrome 的機器連 AC 驗收都跑不起來。
+   * 故以環境變數閘門，階段 6 量測時明確開啟：
+   *   PowerShell:  $env:NFR_BROWSERS=1; npx playwright test
+   *   bash:        NFR_BROWSERS=1 npx playwright test
+   */
   projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
-    },
-    // NFR-08（Chrome / Edge 最新兩版）於階段 6 啟用下列兩個 channel project；
-    // 階段 3.5 僅用內建 Chromium，避免紅燈骨架因本機未安裝特定瀏覽器而無法執行。
-    // { name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
-    // { name: 'msedge', use: { ...devices['Desktop Edge'],   channel: 'msedge' } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    ...(process.env.NFR_BROWSERS
+      ? [
+          { name: 'chrome', use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
+          { name: 'msedge', use: { ...devices['Desktop Edge'], channel: 'msedge' } },
+        ]
+      : []),
   ],
 
   webServer: {

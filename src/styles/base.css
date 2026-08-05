@@ -1,0 +1,76 @@
+/*
+ * reset、字型與版面骨架（ui-requirements.md §1）。
+ *
+ * 字型以 font-display: swap 載入，避免 webfont 阻塞首次繪製（NFR-01 TTI < 1.5s）。
+ */
+
+@font-face {
+  font-family: 'Noto Sans TC';
+  font-display: swap;
+  src: local('Noto Sans TC');
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  font-family: 'Noto Sans TC', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  /* 整體不出現外層捲軸（§1） */
+  overflow: hidden;
+}
+
+#app {
+  height: 100vh;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+input,
+select {
+  font-family: inherit;
+}
+
+/* ── 版面：側邊欄固定 250px ＋ 主區自動填滿（§1） ── */
+
+.app-shell {
+  display: flex;
+  height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app-sidebar {
+  /* 固定寬 250px，不隨視窗縮放改變 */
+  flex: 0 0 250px;
+  width: 250px;
+  height: 100vh;
+  /* 內容超出高度時，僅側邊欄自身出現捲軸 */
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+
+.app-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}

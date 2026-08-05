@@ -63,7 +63,7 @@
       <tr><td>3 系統設計（SD）</td><td>2026-08-05 22:38</td><td>2026-08-05 22:49</td><td>11 分鐘</td><td>✅ 完成</td></tr>
       <tr><td>3.5 驗收先行</td><td>2026-08-05 22:52</td><td>2026-08-05 23:07</td><td>15 分鐘</td><td>✅ 完成</td></tr>
       <tr><td>4 開發計畫（TL）</td><td>2026-08-05 23:15</td><td>2026-08-05 23:25</td><td>10 分鐘</td><td>✅ 完成</td></tr>
-      <tr><td>5 實作（TDD）</td><td>—</td><td>—</td><td>—</td><td>未開始</td></tr>
+      <tr><td>5 實作（TDD）</td><td>2026-08-05 23:28</td><td>2026-08-06 01:00</td><td>1 小時 32 分</td><td>✅ 完成</td></tr>
       <tr><td>6 測試驗收（QA）</td><td>—</td><td>—</td><td>—</td><td>未開始</td></tr>
     </tbody>
   </table>
@@ -761,8 +761,109 @@
     <li><b>波次 4 平行執行時多任務同改 <code>App.vue</code></b> → 建議 App.vue 接線由單一序列步驟收尾</li>
   </ul>
 
-  <h2>階段 5：實作（TDD）<span class="tag pending">未開始</span></h2>
-  <p class="sub">交付物：<code>src/</code> ＋ <code>tests/</code> ＋ <code>docs/05-impl-log.md</code>　｜　完成 tag：<code>stage-5</code></p>
+  <h2>階段 5：實作（TDD）<span class="tag done">已完成</span></h2>
+  <table>
+    <tr><th style="width:120px">開始時間</th><td>2026-08-05 23:28</td></tr>
+    <tr><th>結束時間</th><td>2026-08-06 01:00</td></tr>
+    <tr><th>耗時</th><td>1 小時 32 分</td></tr>
+    <tr><th>交付物</th><td><code>src/</code>（26 個檔案）＋ <code>tests/</code>（27 個測試檔）＋ <code>docs/05-impl-log.md</code></td></tr>
+    <tr><th>完成 tag</th><td><code>stage-5</code></td></tr>
+    <tr><th>commit 數</th><td>23 個任務 commit ＋ 3 個修正／重構 commit</td></tr>
+  </table>
+
+  <h3>使用者指示（原文）</h3>
+  <div class="quote">用 subagent 平行跑波次 1 和波次 4</div>
+  <div class="quote">繼續 T07 和 T08</div>
+  <div class="quote">派發波次 4</div>
+  <div class="quote">波次 5 也平行</div>
+  <div class="quote">繼續 App.vue 接線和 T19、T21</div>
+  <div class="quote">繼續 T22 和 T23</div>
+
+  <h3>問答紀錄</h3>
+  <p class="sub">
+    本階段未提出選擇題。使用者的六次指示均為執行方式的裁定（哪幾波平行、接續哪些任務），
+    技術決策全數依 <code>docs/04-dev-plan.md</code> 既有內容執行；實作過程中發現的差異一律登錄為偏離
+    （DEV-01~DEV-10）或待確認（OPEN-01），未自行變更需求。
+  </p>
+
+  <h3>執行方式與平行策略</h3>
+  <table>
+    <thead><tr><th style="width:80px">波次</th><th>任務</th><th>執行方式</th></tr></thead>
+    <tbody>
+      <tr><td>0</td><td>T01 型別與常數</td><td>主流程序列</td></tr>
+      <tr><td>1</td><td>T02~T06</td><td><b>5 個 subagent 平行</b></td></tr>
+      <tr><td>2~3</td><td>T07 useSchedule、T08 色票與版面</td><td>主流程序列（收斂點）</td></tr>
+      <tr><td>4</td><td>T09~T13、T16、T17</td><td><b>7 個 subagent 平行</b></td></tr>
+      <tr><td>5</td><td>T14、T15、T18、T20</td><td><b>4 個 subagent 平行</b></td></tr>
+      <tr><td>6~8</td><td>App.vue 接線、T19、T21、T22、T23</td><td>主流程序列（同一檔案，平行只會衝突）</td></tr>
+    </tbody>
+  </table>
+  <p class="sub">
+    派工三原則：① AGENTS.md「階段權限邊界」<b>逐字</b>寫進每份任務指示（專案 CLAUDE.md 要求）；
+    ② 全部禁止修改 <code>App.vue</code>（唯一的共同修改點，由主流程收尾）；
+    ③ <code>data-testid</code> 從 <code>tests/e2e/testids.ts</code> 逐字給定，避免 16 個 agent 各自命名、
+    到 T22 跑 E2E 才發現對不上。subagent 一律不自行 commit，由主流程<b>獨立跑過測試</b>後才 commit
+    —— 不採信回報。
+  </p>
+
+  <h3>最終驗證結果</h3>
+  <table>
+    <thead><tr><th>項目</th><th>命令</th><th>結果</th></tr></thead>
+    <tbody>
+      <tr><td>compile</td><td><code>pwsh scripts/compile.ps1</code></td><td><b>PASS</b>（vue-tsc ＋ eslint，exit 0）</td></tr>
+      <tr><td>單元／元件測試</td><td><code>npx vitest run</code></td><td><b>255 passed</b>（27 個測試檔）</td></tr>
+      <tr><td>覆蓋率門檻</td><td><code>npx vitest run --coverage</code></td><td><b>PASS</b>：domain 與 storage 皆 100%、整體 ≥ 70%</td></tr>
+      <tr><td>package</td><td><code>pwsh scripts/package.ps1</code></td><td><b>PASS</b>，產出 dist/（雜湊已存證）</td></tr>
+      <tr><td>E2E 驗收</td><td><code>npx playwright test</code></td><td><b>8 passed</b>（AC-01~06 ＋ 2 條 NFR），跑 dist/ 出貨產物</td></tr>
+    </tbody>
+  </table>
+
+  <h3>階段 5 產出摘要</h3>
+
+  <h4>一再重複出現的同一種缺陷：為不可能發生的情境寫錯誤處理</h4>
+  <p class="sub" style="margin-top:0">
+    這個模式在本階段出現<b>三次</b>，都被覆蓋率門檻或型別檢查擋下，處置方式一致 ——
+    <b>用型別把不可能的值擋在源頭，而不是為它寫 fallback</b>（CLAUDE.md 簡約優先原則）：
+  </p>
+  <table>
+    <thead><tr><th style="width:70px">#</th><th>症狀</th><th>若不處理的後果</th></tr></thead>
+    <tbody>
+      <tr><td>DEV-03</td><td><code>formatDayHeading</code> 有一段索引超界的 <code>throw</code>，因 <code>getDay()</code> 必回 0~6 而永不可達</td><td>覆蓋率卡在 98.91%，未達 domain 100% 門檻，<b>建置失敗</b></td></tr>
+      <tr><td>DEV-05</td><td><code>errorText</code> 寫成 <code>typeof message === 'function' ? message(0) : message</code></td><td>該 fallback 若執行會顯示「此種類尚有 <b>0</b> 筆待辦，無法刪除」—— 語意錯誤但畫面正常，<b>靜默錯誤</b></td></tr>
+      <tr><td>DEV-08</td><td>單一 <code>dialogError</code> 承載所有錯誤碼，逼出「把不可能的錯誤碼轉成 null」的邊界轉換</td><td>轉換本身就是在處理不可能的情境，只是換了位置</td></tr>
+    </tbody>
+  </table>
+
+  <h4>兩個「測試看起來對、其實測錯東西」的缺陷</h4>
+  <ul class="tight">
+    <li><b>AC-02 的 seed 資料</b>：<code>`0${n+7}:00`</code> 在 n=2 時產生 <code>010:00</code>，不合法的 HH:mm 讓整份 state 被 <code>parseState</code> 拒絕，應用改走 seed 產生新 uuid，導致依 <code>c-0</code> 定位失敗。<b>這反過來證明 parseState 的執行期守門確實有作用。</b></li>
+    <li><b>AC-05 的重載</b>：<code>addInitScript</code> 會在<b>每一次</b>導航前執行，包含 <code>page.reload()</code> —— 測試自己又把 localStorage 清掉，看起來像「持久化壞掉」。正是 SD §7.1 落差 <b>G6「測試 harness 自身的 D7」</b>所指的情形。改以 sessionStorage 旗標守衛，只在首次導航生效。</li>
+  </ul>
+
+  <h4>run／stop 腳本實跑抓到的兩個缺陷（階段 3.5 交付，本階段沿用）</h4>
+  <ul class="tight">
+    <li><code>Start-Process -FilePath 'npm'</code> 在 Windows 解析到無副檔名的 npm shell script，<b>被記事本開啟</b>，腳本回報 PASS 但服務根本沒起來</li>
+    <li>啟動時間以格式化字串比對，經 JSON 來回轉換後恆不相符，<code>stop</code> <b>永遠</b>拒絕終止 —— 身分比對機制反而讓腳本完全不能用</li>
+  </ul>
+
+  <h4>誠實量測：NFR-08 記為 NOT_MEASURED</h4>
+  <p class="sub" style="margin-top:0">
+    Chrome 與 Edge <b>本機都已安裝</b>（路徑已確認存在），但 Playwright 以 channel 啟動時行程立即被關閉
+    （<code>browserType.launch: Target page, context or browser has been closed</code>）。
+    判定為<b>執行環境限制，非程式缺陷</b>。內建 Chromium（同 Blink 引擎）的 AC-01~AC-06 全綠只能算部分佐證，
+    依 AGENTS.md 品質機制第 4 點<b>不得據此判 PASS</b>。理由與重跑方式已存入
+    <code>docs/artifacts/stage-5-nfr.txt</code>。
+  </p>
+
+  <h4>登錄的偏離與待確認</h4>
+  <ul class="tight">
+    <li><b>DEV-01 ~ DEV-10</b>：全部記於 <code>docs/05-impl-log.md</code>，且與造成偏離的 commit 同批（AGENTS.md 品質機制第 2 點）</li>
+    <li><b>OPEN-01</b>：首次啟動的 seed 不會立即落盤。目前無可觀測後果，未逕自變更 —— 啟動時寫入會產生無處安放的失敗語意（該時點沒有對話框可承載 E-07）。交階段 6 判定</li>
+    <li><b>TD-01 ~ TD-03</b>：技術債（migration 迴圈、L1 元件兩種取值模式並存、框架既存範例測試）</li>
+  </ul>
+
+  <h2>階段 6：測試驗收（QA）<span class="tag pending">未開始</span></h2>
+  <p class="sub">交付物：<code>docs/06-test-report.md</code>（＋外審三分檔）　｜　完成 tag：<code>stage-6-go</code></p>
 
 </main>
 </body>

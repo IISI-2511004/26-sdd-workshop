@@ -1,0 +1,74 @@
+=== T23 NFR 落地驗證證據 ===
+日期：2026-08-06 00:55:30
+所測產物：dist/（vite build 產出，非 dev server）
+
+--- NFR-05 靜態檢查：全專案禁用 v-html ---
+  grep -rn 'v-html' src/  →  0 筆（期望 0）                        PASS
+  ESLint 規則 vue/no-v-html 設為 error，scripts/compile.ps1 會擋
+
+--- NFR-09 靜態檢查：禁止空 catch ---
+  grep -rnE 'catch\s*(\([^)]*\))?\s*\{\s*\}' src/  →  0 筆（期望 0） PASS
+  ESLint 規則 no-empty（allowEmptyCatch: false）設為 error
+
+--- SD §6.3 log 邊界 ---
+  grep -rn 'console\.log' src/  →  0 筆（只用 console.error）        PASS
+  useSchedule 的 persist 失敗只記例外名稱，不含使用者輸入；
+  已由 tests/unit/composables/useSchedule.spec.ts 案例 15 釘住
+  （斷言 log 參數不含待辦主旨文字）
+
+--- NFR-07 覆蓋率門檻（npx vitest run --coverage）---
+  src/domain/**   statements / branches / functions / lines 皆 100%  PASS
+  src/storage/**  statements / branches / functions / lines 皆 100%  PASS
+  整體門檻 70%                                                      PASS（exit 0）
+  註：門檻寫在 vite.config.ts 的 coverage.thresholds，未達即建置失敗，
+      非人工檢查。實測時曾因 dateRange.ts 一段不可達的防禦分支卡在 98.91%
+      而擋下建置（見 05-impl-log DEV-03）。
+
+--- NFR-04 容量（tests/unit/dev/estimateStorageSize.spec.ts）---
+  5,000 筆待辦 ＋ 50 個種類之序列化位元組數 < 5MB                    PASS
+  以 UTF-16（每字元 2 bytes）估算，非字串長度 —— 中文主旨若以長度估算會嚴重低估
+  合成資料本身通過 parseState 六項檢查（確保量測的是真實會被儲存的形狀）  PASS
+
+--- FR-23 / E-07 真實配額路徑（tests/e2e/nfr.spec.ts，真實瀏覽器）---
+  配額耗盡時新增待辦 → 顯示 E-07、對話框不關閉、記憶體狀態已回滾      PASS
+  填充策略：以 64KB → 4KB → 256B → 16B 逐級縮小把剩餘空間榨乾。
+  只用 64KB 粗粒度會留下近 64KB 空隙，而一筆待辦僅約 2KB，
+  根本不會觸發 QuotaExceededError，測試將以「沒有錯誤」為由假通過。
+  此路徑無法在單元測試驗證：jsdom 的 localStorage 沒有 5MB 配額，
+  也不會拋 QuotaExceededError（SD §7.1 落差 G2）。
+
+--- NFR-06 儲存內容（真實瀏覽器）---
+  頂層鍵僅 categories / schemaVersion / theme / todos                PASS
+  不含 token / password / secret / credential / apikey               PASS
+
+--- NFR-08 Chrome / Edge 雙瀏覽器 ---
+  狀態：**NOT_MEASURED**（環境限制，非程式缺陷）
+
+  本機確認兩者皆已安裝：
+    C:\Program Files\Google\Chrome\Application\chrome.exe             存在
+    C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe      存在
+
+  但 Playwright 以 channel 啟動兩者皆立即失敗：
+    Error: browserType.launch: Target page, context or browser has been closed
+    [pid=...] taskkill stderr: ERROR: The process "..." not found.
+  行程一啟動即被關閉，判定為本執行環境的限制（非「瀏覽器未安裝」，
+  亦非應用程式缺陷）。
+
+  內建 Chromium（與 Chrome 同為 Blink 引擎）之 AC-01~AC-06 全數 PASS，
+  可作為部分佐證，但**不等同於**在 Chrome / Edge channel 上驗過。
+  依 AGENTS.md 品質機制第 4 點「NFR 誠實量測」，本項記 NOT_MEASURED，
+  不得記 PASS。
+
+  階段 6 須於可啟動系統瀏覽器的環境重跑：
+    PowerShell:  $env:NFR_BROWSERS=1; npx playwright test
+    bash:        NFR_BROWSERS=1 npx playwright test
+
+--- NFR-01 / NFR-02 / NFR-03 效能 ---
+  狀態：留待階段 6 依 docs/02-sa-spec.md §6 各自的「量測方法宣告」執行
+  （指標／樣本數／暖機次數／併發模型／環境皆已於 spec 定義）。
+  本任務僅備妥量測所需的出貨產物與合成資料產生器
+  （src/dev/estimateStorageSize.ts 的 buildSyntheticState）。
+
+--- 附註 ---
+  tests/e2e/user-login.spec.ts 為框架基線既存範例（decisions D002），
+  與本專案 NFR 判定無關，未計入上述結果。

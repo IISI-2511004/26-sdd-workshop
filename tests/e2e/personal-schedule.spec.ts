@@ -32,19 +32,17 @@ import {
  * 且不製造重複。未被任何 AC 覆蓋的 FR/NFR 清單見 02-sa-spec.md §10.1。
  *
  * ── 骨架狀態 ────────────────────────────────────────────────────────────
- * 每個 test 以 test.fixme(SKELETON, ...) 標示「尚未實作」（skip 語意，
- * 非「預期失敗」）。設環境變數 RUN_RED=1 可實際執行，用於留存紅燈證據：
- *   PowerShell:  $env:RUN_RED=1; npx playwright test
- *   bash:        RUN_RED=1 npx playwright test
- * 階段 5 實作完成後移除 SKELETON 判斷，測試轉為常態執行。
+ * 階段 3.5 建立時，每個 test 以條件式 `test.fixme` 標示「尚未實作」，
+ * 並以 RUN_RED=1 實跑留存過紅燈證據（docs/artifacts/stage-3.5-red.txt：
+ * 6 failed / exit 1）。階段 5 的 T22 已移除該標記，六條 AC 轉為常態執行。
+ *
+ * 執行環境：一律跑 `vite build` 產出的 dist/（playwright.config.ts 的 webServer
+ * 固定為 build + preview），不跑 dev server —— 消除 SD §7.1 落差 G1。
  */
-const SKELETON = !process.env.RUN_RED
-const FIXME_REASON = '階段 3.5 驗收骨架：功能尚未實作（設 RUN_RED=1 可取得紅燈證據）'
 
 // ────────────────────────────────────────────────────────────────────────
 test.describe('AC-01 [FR-13, FR-14, FR-15, FR-16] 待辦事項 CRUD 全週期', () => {
   test('建立→三檢視與迷你月曆可見→編輯改日期→刪除後全檢視消失', async ({ page }) => {
-    test.fixme(SKELETON, FIXME_REASON)
 
     // Given: 系統中至少存在一個事項種類，定位日期為 D（固定今日 2026-08-05）
     await seedStorage(page, makeState())
@@ -118,7 +116,6 @@ test.describe('AC-01 [FR-13, FR-14, FR-15, FR-16] 待辦事項 CRUD 全週期', 
 // ────────────────────────────────────────────────────────────────────────
 test.describe('AC-02 [FR-18, FR-19, FR-20, FR-21] 事項種類 CRUD 與參照完整性', () => {
   test('新增→改色四處同步→被引用時擋刪並零寫入→未被引用可刪', async ({ page }) => {
-    test.fixme(SKELETON, FIXME_REASON)
 
     // Given: 7 個預設種類，且「工作」被 3 筆待辦引用
     const state = makeState({
@@ -126,9 +123,12 @@ test.describe('AC-02 [FR-18, FR-19, FR-20, FR-21] 事項種類 CRUD 與參照完
         id: `c-${i}`, name: c.name, color: c.color,
         createdAt: `2026-08-01T00:00:0${i}.000Z`,
       })),
+      // 時間必須補零成合法的 HH:mm —— parseState 會拒絕 '010:00' 這類值並整份改走
+      // seed 流程（SD §3.4 檢查 5），屆時 id 會變成新的 uuid，後續依 c-0 定位即失敗
       todos: [1, 2, 3].map((n) => makeTodo({
         id: `t-${n}`, subject: `工作事項 ${n}`, categoryId: 'c-0',
-        startTime: `0${n + 7}:00`, endTime: `0${n + 8}:00`,
+        startTime: `${String(n + 7).padStart(2, '0')}:00`,
+        endTime: `${String(n + 8).padStart(2, '0')}:00`,
       })),
     })
     await seedStorage(page, state)
@@ -194,7 +194,6 @@ test.describe('AC-02 [FR-18, FR-19, FR-20, FR-21] 事項種類 CRUD 與參照完
 // ────────────────────────────────────────────────────────────────────────
 test.describe('AC-03 [FR-05, FR-07, FR-08, FR-09, FR-10, FR-11, FR-12] 三種檢視與日期導覽', () => {
   test('三檢視標題格式→位移量 ±1天/±7天/±1月→今天→點格切當日並捲至 07:00', async ({ page }) => {
-    test.fixme(SKELETON, FIXME_REASON)
 
     // Given: 定位日期為固定今日 2026-08-05（星期三；所屬週為 08-02 日 ~ 08-08 六）
     await seedStorage(page, makeState())
@@ -248,7 +247,6 @@ test.describe('AC-03 [FR-05, FR-07, FR-08, FR-09, FR-10, FR-11, FR-12] 三種檢
 // ────────────────────────────────────────────────────────────────────────
 test.describe('AC-04 [FR-17, FR-22] 表單錯誤路徑', () => {
   test('主旨空白→日期未選→迄時≤起時→種類名稱空白，四種錯誤皆不關閉且零寫入', async ({ page }) => {
-    test.fixme(SKELETON, FIXME_REASON)
 
     // Given: 已開啟新增待辦事項對話框
     await seedStorage(page, makeState())
@@ -300,7 +298,6 @@ test.describe('AC-04 [FR-17, FR-22] 表單錯誤路徑', () => {
 // ────────────────────────────────────────────────────────────────────────
 test.describe('AC-05 [FR-03, FR-23, FR-24, FR-26] 持久化與今日基準', () => {
   test('首次啟動 seed 7 種類→新增/編輯/切主題→重整全數還原且今日為系統當日', async ({ page }) => {
-    test.fixme(SKELETON, FIXME_REASON)
 
     // Given: localStorage 明確為空（斷言前置狀態真的是空的，而非假設）
     await seedStorage(page, null)
@@ -363,7 +360,6 @@ test.describe('AC-05 [FR-03, FR-23, FR-24, FR-26] 持久化與今日基準', () 
 // ────────────────────────────────────────────────────────────────────────
 test.describe('AC-06 [FR-01, FR-02, FR-04, FR-06] 視覺規格 1:1 與主題切換', () => {
   test('版面尺寸抽樣符合 ui-requirements §1~§12→深淺主題色票即時切換', async ({ page }) => {
-    test.fixme(SKELETON, FIXME_REASON)
 
     // Given: 應用已載入（含一筆待辦，供事件方塊尺寸量測）
     await seedStorage(page, makeState({ todos: [makeTodo({ startTime: '09:00', endTime: '09:10' })] }))
