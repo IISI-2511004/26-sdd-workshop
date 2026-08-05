@@ -6,10 +6,42 @@
  * 六道防線（SD §3.4），任一不過即回傳 `null`，由呼叫端（`load()`）走 seed 流程。
  */
 import type { Category, PersistedState, ThemeName, Todo } from '@/domain/types'
-import { CURRENT_SCHEMA_VERSION, PALETTE, SEED_CATEGORIES, STORAGE_KEY } from '@/domain/constants'
+import { isRealCalendarDate, isValidClockTime } from '@/domain/validation'
+import {
+  CATEGORY_NAME_MAX_LENGTH,
+  CURRENT_SCHEMA_VERSION,
+  PALETTE,
+  SEED_CATEGORIES,
+  STORAGE_KEY,
+  SUBJECT_MAX_LENGTH,
+} from '@/domain/constants'
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-const TIME_RE = /^\d{2}:\d{2}$/
+/**
+ * 外審 finding F1（Revision R3）：只比對外形的正規表示式擋不住語意上不合法的值。
+ * `2026-13-99` 的外形完全合法、`25:99` 也是；非空白與長度上限同樣需要把關，
+ * 否則被竄改的資料會直接進入狀態層。
+ */
+const isNonBlank = (v: unknown, max: number): v is string =>
+  typeof v === 'string' && v.trim().length > 0 && v.length <= max
+
+/**
+ * 嚴格的 ISO 8601 UTC 時戳（`YYYY-MM-DDTHH:mm:ss.sssZ`）。
+ *
+ * **不能只用 `Date.parse()` 判定**（外審複審 07c 於 F1 修正中指出的殘留）：
+ * 它會接受 `August 5, 2026`、`08/05/2026` 這類非 ISO 格式，也會把
+ * `2026-02-31T00:00:00.000Z` 正規化成 `2026-03-03` 後回傳有效值 ——
+ * 等於這道檢查對「行事曆上不存在的時戳」完全失效。
+ *
+ * 故除了比對格式，再以 `toISOString()` 往返比對：被正規化過的值與原字串不同，
+ * 即可識破。本應用寫入的時戳一律來自 `new Date().toISOString()`，格式必然相符。
+ */
+const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
+
+const isIsoTimestamp = (v: unknown): v is string => {
+  if (typeof v !== 'string' || !ISO_TIMESTAMP_RE.test(v)) return false
+  const parsed = new Date(v)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString() === v
+}
 
 /** 版本遷移表；目前只有 v1，故為空表。新增版本時在此登錄 */
 const migrations: Record<number, (s: unknown) => unknown> = {}
@@ -47,6 +79,7 @@ export function parseState(raw: string | null): PersistedState | null {
   if (!Array.isArray(rawCategories) || !Array.isArray(rawTodos)) return null
 
   // 檢查4：每個 Category 的 id/name 為非空字串、color 存在於 PALETTE
+  const seenCategoryIds = new Set<string>()
   const categories: Category[] = []
   for (const item of rawCategories) {
     if (typeof item !== 'object' || item === null) return null
@@ -56,15 +89,19 @@ export function parseState(raw: string | null): PersistedState | null {
     const color = c.color
     const createdAt = c.createdAt
     if (typeof id !== 'string' || id.length === 0) return null
-    if (typeof name !== 'string' || name.length === 0) return null
+    if (!isNonBlank(name, CATEGORY_NAME_MAX_LENGTH)) return null
     if (typeof color !== 'string' || !(PALETTE as readonly string[]).includes(color)) return null
-    if (typeof createdAt !== 'string') return null
+    if (!isIsoTimestamp(createdAt)) return null
+    // id 唯一性：§8.1 的「必填、唯一」契約；重複 id 會讓參照對應產生歧義
+    if (seenCategoryIds.has(id)) return null
+    seenCategoryIds.add(id)
     categories.push({ id, name, color: color as Category['color'], createdAt })
   }
 
   // 檢查5：每個 Todo 必填欄位型別正確、date/startTime/endTime 格式正確且 endTime > startTime、
   // categoryId 存在於 categories 中（INV-01 的執行期守門）
   const categoryIds = new Set(categories.map((c) => c.id))
+  const seenTodoIds = new Set<string>()
   const todos: Todo[] = []
   for (const item of rawTodos) {
     if (typeof item !== 'object' || item === null) return null
@@ -78,13 +115,15 @@ export function parseState(raw: string | null): PersistedState | null {
     const createdAt = t.createdAt
     const updatedAt = t.updatedAt
     if (typeof id !== 'string' || id.length === 0) return null
-    if (typeof subject !== 'string') return null
+    if (!isNonBlank(subject, SUBJECT_MAX_LENGTH)) return null
     if (typeof categoryId !== 'string' || !categoryIds.has(categoryId)) return null
-    if (typeof date !== 'string' || !DATE_RE.test(date)) return null
-    if (typeof startTime !== 'string' || !TIME_RE.test(startTime)) return null
-    if (typeof endTime !== 'string' || !TIME_RE.test(endTime)) return null
+    if (typeof date !== 'string' || !isRealCalendarDate(date)) return null
+    if (typeof startTime !== 'string' || !isValidClockTime(startTime)) return null
+    if (typeof endTime !== 'string' || !isValidClockTime(endTime)) return null
     if (endTime <= startTime) return null
-    if (typeof createdAt !== 'string' || typeof updatedAt !== 'string') return null
+    if (!isIsoTimestamp(createdAt) || !isIsoTimestamp(updatedAt)) return null
+    if (seenTodoIds.has(id)) return null
+    seenTodoIds.add(id)
     todos.push({ id, subject, categoryId, date, startTime, endTime, createdAt, updatedAt })
   }
 

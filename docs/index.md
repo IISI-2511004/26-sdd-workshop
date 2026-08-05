@@ -11,7 +11,7 @@
 | 3.5 | 驗收測試先行 | e2e-from-spec / 整合 / 行程級 | tests/... | ✅ | `stage-3.5-red` |
 | 04 | 開發計畫 TL | writing-plans | docs/04-dev-plan.md | ✅ | `stage-4` |
 | 05 | 實作 Dev/TDD | TDD + subagent-driven | 程式碼 + docs/05-impl-log.md | ✅ | `stage-5` |
-| 06 | 測試驗收 QA | requesting-code-review + verification | docs/06-test-report.md | ⬜ | `stage-6-go` |
-| 6+ | 外部審查 | external-review | docs/07a-review-raw.md / 07b-response.md / 07c-reverify.md | ⬜ | （併入 stage-6-go） |
+| 06 | 測試驗收 QA | requesting-code-review + verification | docs/06-test-report.md | ✅ | `stage-6-go` |
+| 6+ | 外部審查 | external-review | docs/07a-review-raw-codex.md / 07b-response.md / 07c-reverify-codex.md | ✅ | （併入 stage-6-go） |
 
 > 每完成一階段，更新對應列狀態。

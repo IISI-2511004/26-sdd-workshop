@@ -71,17 +71,39 @@ describe('T08 主題同步', () => {
   })
 
   it('案例 2：setTheme 後 data-theme 同步，且不重新掛載元件（SD §6.5 純 CSS 重繪）', async () => {
-    const onMountedSpy = vi.fn()
-    const wrapper = mount(App, { global: { mocks: {} } })
-    onMountedSpy(wrapper.vm)
+    // 外審 finding F4：本案例原本寫成
+    //   const spy = vi.fn(); spy(wrapper.vm); expect(wrapper.vm).toBe(spy.mock.calls[0][0])
+    // —— 測試自己把 wrapper.vm 放進 spy 再拿出來比對，是同一個值自己比自己，
+    // **不論主題切換有無造成重新掛載都會通過**，是不折不扣的假斷言。
+    // 改為監聽真實的生命週期副作用：以 DayView 的掛載次數為觀測點。
+    const mountCounts = { mounted: 0, unmounted: 0 }
+
+    const wrapper = mount(App, {
+      global: {
+        mixins: [
+          {
+            mounted(this: { $options: { __name?: string } }) {
+              if (this.$options.__name === 'DayView') mountCounts.mounted += 1
+            },
+            unmounted(this: { $options: { __name?: string } }) {
+              if (this.$options.__name === 'DayView') mountCounts.unmounted += 1
+            },
+          },
+        ],
+      },
+    })
+    await wrapper.vm.$nextTick()
+    const mountedAfterInit = mountCounts.mounted
+    expect(mountedAfterInit).toBeGreaterThan(0) // 前提：確實掛載過，否則後續斷言無意義
 
     const s = useSchedule()
     s.setTheme('light')
     await wrapper.vm.$nextTick()
 
     expect(document.documentElement.dataset.theme).toBe('light')
-    // 元件實例未被替換 —— 主題切換只改根屬性，不觸發重新掛載
-    expect(wrapper.vm).toBe(onMountedSpy.mock.calls[0]![0])
+    // 主題切換只改根屬性 —— 掛載／卸載次數皆不得變動
+    expect(mountCounts.mounted).toBe(mountedAfterInit)
+    expect(mountCounts.unmounted).toBe(0)
   })
 })
 

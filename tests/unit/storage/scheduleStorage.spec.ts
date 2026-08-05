@@ -275,3 +275,118 @@ describe('T06 save', () => {
     expect(() => save(validPersisted(), backend)).toThrow('quota exceeded')
   })
 })
+
+/**
+ * 外審 finding F1 的反例測試（02-sa-spec.md Revision R3）。
+ *
+ * codex 指出原本的 `parseState()` 只比對外形正規表示式，語意上不合法的值
+ * （不存在的日曆日、越界時分、空白／超長字串、非 ISO 時戳、重複 id）
+ * 全都會通過。以下逐項給出反例，每一條都應使整份 state 被拒。
+ */
+describe('F1 反例：parseState 須擋下語意上不合法的資料', () => {
+  const okCategory = {
+    id: 'c-1',
+    name: '工作',
+    color: '#2a78d6',
+    createdAt: '2026-08-01T00:00:00.000Z',
+  }
+  const okTodo = {
+    id: 't-1',
+    subject: '專案進度會議',
+    categoryId: 'c-1',
+    date: '2026-08-05',
+    startTime: '09:00',
+    endTime: '10:00',
+    createdAt: '2026-08-01T00:00:00.000Z',
+    updatedAt: '2026-08-01T00:00:00.000Z',
+  }
+  const wrap = (categories: unknown[], todos: unknown[]) =>
+    JSON.stringify({ schemaVersion: 1, theme: 'dark', categories, todos })
+
+  it('基準：完全合法的資料通過', () => {
+    expect(parseState(wrap([okCategory], [okTodo]))).not.toBeNull()
+  })
+
+  it('拒絕格式正確但不存在的日期（2026-02-31）', () => {
+    expect(parseState(wrap([okCategory], [{ ...okTodo, date: '2026-02-31' }]))).toBeNull()
+  })
+
+  it('拒絕月份越界的日期（2026-13-99）', () => {
+    expect(parseState(wrap([okCategory], [{ ...okTodo, date: '2026-13-99' }]))).toBeNull()
+  })
+
+  it('拒絕小時越界的時間（25:00）', () => {
+    expect(
+      parseState(wrap([okCategory], [{ ...okTodo, startTime: '25:00', endTime: '26:00' }])),
+    ).toBeNull()
+  })
+
+  it('拒絕分鐘越界的時間（09:60）', () => {
+    expect(
+      parseState(wrap([okCategory], [{ ...okTodo, startTime: '09:60', endTime: '10:60' }])),
+    ).toBeNull()
+  })
+
+  it('拒絕空白或僅空白字元的主旨', () => {
+    expect(parseState(wrap([okCategory], [{ ...okTodo, subject: '' }]))).toBeNull()
+    expect(parseState(wrap([okCategory], [{ ...okTodo, subject: '   ' }]))).toBeNull()
+  })
+
+  it('拒絕超過 100 字的主旨', () => {
+    expect(parseState(wrap([okCategory], [{ ...okTodo, subject: 'a'.repeat(101) }]))).toBeNull()
+  })
+
+  it('拒絕僅空白或超長的種類名稱', () => {
+    expect(parseState(wrap([{ ...okCategory, name: '  ' }], []))).toBeNull()
+    expect(parseState(wrap([{ ...okCategory, name: 'a'.repeat(51) }], []))).toBeNull()
+  })
+
+  it('拒絕非 ISO 8601 的時戳', () => {
+    expect(parseState(wrap([{ ...okCategory, createdAt: '不是時間' }], []))).toBeNull()
+    expect(parseState(wrap([okCategory], [{ ...okTodo, createdAt: 'nope' }]))).toBeNull()
+    expect(parseState(wrap([okCategory], [{ ...okTodo, updatedAt: '' }]))).toBeNull()
+  })
+
+  it('拒絕重複的 Category id（§8.1 唯一性契約）', () => {
+    expect(parseState(wrap([okCategory, { ...okCategory, name: '個人' }], []))).toBeNull()
+  })
+
+  it('拒絕重複的 Todo id（§8.1 唯一性契約）', () => {
+    expect(
+      parseState(wrap([okCategory], [okTodo, { ...okTodo, subject: '另一筆' }])),
+    ).toBeNull()
+  })
+})
+
+/**
+ * 複審（07c）在 F1 修正中指出的殘留：`Date.parse()` 冒充 ISO 8601 驗證。
+ *
+ * `Date.parse` 會接受非 ISO 格式（`August 5, 2026`、`08/05/2026`），
+ * 也會把 `2026-02-31T00:00:00.000Z` 正規化成 `2026-03-03` 後回傳有效值 ——
+ * 等於這道檢查對「行事曆上不存在的時戳」完全失效。
+ */
+describe('複審殘留 R-2：時戳須為嚴格 ISO 8601，非 Date.parse 可解析即可', () => {
+  const okCategory = {
+    id: 'c-1',
+    name: '工作',
+    color: '#2a78d6',
+    createdAt: '2026-08-01T00:00:00.000Z',
+  }
+  const wrapCat = (createdAt: string) =>
+    JSON.stringify({ schemaVersion: 1, theme: 'dark', categories: [{ ...okCategory, createdAt }], todos: [] })
+
+  it('接受標準 ISO 8601 UTC 時戳', () => {
+    expect(parseState(wrapCat('2026-08-01T00:00:00.000Z'))).not.toBeNull()
+  })
+
+  it('拒絕行事曆上不存在的時戳（2026-02-31 會被 Date.parse 正規化為 03-03）', () => {
+    expect(parseState(wrapCat('2026-02-31T00:00:00.000Z'))).toBeNull()
+  })
+
+  it('拒絕非 ISO 8601 的格式', () => {
+    expect(parseState(wrapCat('August 5, 2026'))).toBeNull()
+    expect(parseState(wrapCat('08/05/2026'))).toBeNull()
+    expect(parseState(wrapCat('2026-08-01'))).toBeNull() // 只有日期、缺時間部分
+    expect(parseState(wrapCat('2026-08-01T00:00:00Z'))).toBeNull() // 缺毫秒
+  })
+})

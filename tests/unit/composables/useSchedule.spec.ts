@@ -182,6 +182,9 @@ describe('T07 失敗語意：write-through with rollback（SD §4.2）', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const snapshotTodos = JSON.parse(JSON.stringify(s.state.todos))
     const snapshotCategories = JSON.parse(JSON.stringify(s.state.categories))
+    // 外審 finding F6 採納的部分：theme 也是 mutate() 快照的三個欄位之一，
+    // 原案例漏了它的還原斷言
+    const snapshotTheme = s.state.theme
 
     backend.throwOnSet = new Error('QuotaExceededError')
     const r = s.createTodo(validTodo())
@@ -189,6 +192,7 @@ describe('T07 失敗語意：write-through with rollback（SD §4.2）', () => {
     expect(r).toEqual({ ok: false, code: 'E-07' })
     expect(JSON.parse(JSON.stringify(s.state.todos))).toEqual(snapshotTodos)
     expect(JSON.parse(JSON.stringify(s.state.categories))).toEqual(snapshotCategories)
+    expect(s.state.theme).toBe(snapshotTheme)
     expect(spy).toHaveBeenCalled()
   })
 

@@ -58,7 +58,7 @@ export interface PersistedState {
   todos: Todo[]
 }
 
-export type ErrorCode = 'E-01' | 'E-02' | 'E-03' | 'E-04' | 'E-05' | 'E-06' | 'E-07'
+export type ErrorCode = 'E-01' | 'E-02' | 'E-03' | 'E-04' | 'E-05' | 'E-06' | 'E-07' | 'E-08'
 
 /**
  * 寫入型 action 的回傳值。
@@ -76,7 +76,7 @@ export type ActionResult<C extends ErrorCode = ErrorCode> =
   | { ok: false; code: C; n?: number | undefined }
 
 /** 待辦表單對話框可能顯示的錯誤碼：三條驗證錯誤 ＋ 儲存失敗 */
-export type TodoActionErrorCode = Extract<ErrorCode, 'E-01' | 'E-02' | 'E-03' | 'E-07'>
+export type TodoActionErrorCode = Extract<ErrorCode, 'E-01' | 'E-02' | 'E-03' | 'E-07' | 'E-08'>
 /** 種類表單對話框可能顯示的錯誤碼：名稱驗證 ＋ 兩條刪除阻擋 ＋ 儲存失敗 */
 export type CategoryActionErrorCode = Extract<ErrorCode, 'E-04' | 'E-05' | 'E-06' | 'E-07'>
 

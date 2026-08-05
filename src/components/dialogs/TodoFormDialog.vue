@@ -118,7 +118,7 @@ function handleSave(): void {
     startTime: startTime.value,
     endTime: endTime.value,
   }
-  const code = validateTodo(input)
+  const code = validateTodo(input, props.categories)
   localErrorCode.value = code
   if (code) return
   emit('submit', input)

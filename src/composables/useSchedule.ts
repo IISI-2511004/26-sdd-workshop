@@ -22,9 +22,10 @@ import type {
   ViewMode,
 } from '@/domain/types'
 import { validateTodo, validateCategory } from '@/domain/validation'
+import { STORAGE_KEY } from '@/domain/constants'
 import { canDelete, referenceCount } from '@/domain/categoryIntegrity'
 import { formatRangeTitle, monthGrid, todayString, shiftAnchor, weekRange } from '@/domain/dateRange'
-import { load, save } from '@/storage/scheduleStorage'
+import { load, parseState, save } from '@/storage/scheduleStorage'
 
 interface ScheduleState {
   todos: Todo[]
@@ -117,6 +118,7 @@ const rangeTitle: ComputedRef<string> = computed(() =>
 )
 
 function loadState(): void {
+  const raw = currentBackend().getItem(STORAGE_KEY)
   const loaded = load(currentBackend())
   state.categories = loaded.categories
   state.todos = loaded.todos
@@ -124,10 +126,24 @@ function loadState(): void {
   // anchorDate 與 viewMode 不持久化，一律重設（FR-26）
   state.anchorDate = todayString()
   state.viewMode = 'day'
+
+  // 外審 finding F3：seed 與損毀復原的結果原本只留在記憶體。
+  // 後果有二：① 損毀字串會一直留在 storage，每次啟動都重新報錯並產生新的 uuid；
+  // ② 首次啟動若未發生任何寫入，重整後 seed 出的 id 會全部不同。
+  // 故於「storage 內容與載入結果不一致」時寫回。
+  // 啟動階段沒有任何對話框可承載 E-07，失敗只記錄 console.error 不阻斷啟動 ——
+  // 與 setTheme 的既有失敗語意一致（SD §9）。
+  if (raw === null || parseState(raw) === null) {
+    try {
+      save(toPersisted(), currentBackend())
+    } catch (e) {
+      console.error('[schedule] seed persist failed:', e instanceof Error ? e.name : 'unknown')
+    }
+  }
 }
 
 function createTodo(input: TodoInput): ActionResult<TodoActionErrorCode> {
-  const code = validateTodo(input)
+  const code = validateTodo(input, state.categories)
   if (code) return { ok: false, code }
 
   const result = mutate(() => {
@@ -150,7 +166,7 @@ function updateTodo(id: string, input: TodoInput): ActionResult<TodoActionErrorC
     return { ok: true }
   }
 
-  const code = validateTodo(input)
+  const code = validateTodo(input, state.categories)
   if (code) return { ok: false, code }
 
   const result = mutate(() => {
