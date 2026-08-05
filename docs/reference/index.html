@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>行事曆待辦</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  input,select{font-family:inherit}
+  input,select{outline:none}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:var(--dim);opacity:.4;border-radius:5px;background-clip:padding-box;border:2px solid transparent}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ===== 常數 =====
+  // 「今天」固定為示範資料的基準日，與設計稿一致；若要改用真實日期，替換為 iso(new Date())
+  var TODAY = '2026-07-20';
+  var HOUR_HEIGHT = 48;          // 時間格每小時高度（px）
+  var DEFAULT_SCROLL_HOUR = 7;   // 日／週檢視預設捲動到的時刻
+  var MONTH_CHIP_LIMIT = 3;      // 月檢視每格最多顯示的事項數
+  var PAL = ['#2a78d6', '#16a085', '#e07a5f', '#f2b705', '#e0518a', '#7c5cff', '#8d6e63', '#26a69a', '#ef5350', '#5c6bc0'];
+  var WNAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  var SHORT = ['日', '一', '二', '三', '四', '五', '六'];
+
+  // ===== 狀態（僅存記憶體，重整即回到預設值）=====
+  var state = {
+    view: 'day',
+    anchor: '2026-07-20',
+    dark: true,
+    categories: [
+      { id: 'c1', name: '工作', color: '#2a78d6' },
+      { id: 'c2', name: '個人', color: '#16a085' },
+      { id: 'c3', name: '會議', color: '#e07a5f' },
+      { id: 'c4', name: '提醒', color: '#f2b705' },
+      { id: 'c5', name: '健康/運動', color: '#e0518a' },
+      { id: 'c6', name: '學習', color: '#7c5cff' },
+      { id: 'c7', name: '家庭', color: '#8d6e63' }
+    ],
+    todos: [
+      { id: 't1', title: '家庭早午餐', categoryId: 'c7', date: '2026-07-19', start: '11:00', end: '12:30' },
+      { id: 't2', title: '團隊站立會議', categoryId: 'c3', date: '2026-07-20', start: '09:00', end: '09:30' },
+      { id: 't3', title: '午餐', categoryId: 'c2', date: '2026-07-20', start: '12:30', end: '13:30' },
+      { id: 't4', title: '產品設計評審', categoryId: 'c1', date: '2026-07-20', start: '14:00', end: '15:30' },
+      { id: 't5', title: '健身房', categoryId: 'c5', date: '2026-07-20', start: '18:30', end: '19:30' },
+      { id: 't6', title: '一對一', categoryId: 'c3', date: '2026-07-21', start: '10:00', end: '11:00' },
+      { id: 't7', title: '讀書', categoryId: 'c6', date: '2026-07-21', start: '20:00', end: '21:00' },
+      { id: 't8', title: '晨跑', categoryId: 'c5', date: '2026-07-22', start: '07:00', end: '07:45' },
+      { id: 't9', title: '客戶通話', categoryId: 'c1', date: '2026-07-22', start: '15:00', end: '16:00' },
+      { id: 't10', title: '專案規劃', categoryId: 'c1', date: '2026-07-23', start: '13:00', end: '14:00' },
+      { id: 't11', title: '電影之夜', categoryId: 'c2', date: '2026-07-24', start: '19:00', end: '20:30' }
+    ],
+    showTodoModal: false,
+    showCatModal: false,
+    form: { title: '', categoryId: 'c1', date: '2026-07-20', start: '09:00', end: '10:00', error: '' },
+    catForm: { name: '', color: PAL[0], error: '' }
+  };
+
+  // ===== 工具函式 =====
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function parse(s) { var p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function addMonths(d, n) { return new Date(d.getFullYear(), d.getMonth() + n, 1); }
+  function toMin(t) { var p = t.split(':').map(Number); return p[0] * 60 + p[1]; }
+  function hexA(hex, a) {
+    var h = hex.replace('#', '');
+    return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16) + ',' + parseInt(h.slice(4, 6), 16) + ',' + a + ')';
+  }
+  var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
+  function catById(id) {
+    var c = state.categories.filter(function (x) { return x.id === id; })[0];
+    return c || state.categories[0];
+  }
+  function todosFor(dateIso) {
+    return state.todos
+      .filter(function (t) { return t.date === dateIso; })
+      .sort(function (a, b) { return toMin(a.start) - toMin(b.start); });
+  }
+  function isWeekendDay(d) { return d.getDay() === 0 || d.getDay() === 6; }
+
+  // ===== 主題 =====
+  function theme(dark) {
+    return dark ? {
+      bg: '#1a1c1e', surface: '#202124', surface2: '#2a2d30', border: 'rgba(255,255,255,.09)',
+      text: '#e8eaed', dim: '#9aa0a6', accent: '#4a90e2', weekend: '#f28b82', gridline: 'rgba(255,255,255,.06)',
+      shadow: '0 12px 40px rgba(0,0,0,.55)', out: '#2a2d30'
+    } : {
+      bg: '#ffffff', surface: '#ffffff', surface2: '#f1f3f4', border: 'rgba(0,0,0,.12)',
+      text: '#202124', dim: '#5f6368', accent: '#2a78d6', weekend: '#d93025', gridline: 'rgba(0,0,0,.07)',
+      shadow: '0 12px 40px rgba(0,0,0,.2)', out: '#f6f7f8'
+    };
+  }
+
+  // ===== 版面計算 =====
+  function computeVals() {
+    var S = state, dark = S.dark, T = theme(dark);
+    var rootStyle = '--bg:' + T.bg + ';--surface:' + T.surface + ';--surface2:' + T.surface2 +
+      ';--border:' + T.border + ';--text:' + T.text + ';--dim:' + T.dim + ';--accent:' + T.accent +
+      ';--weekend:' + T.weekend + ';--gridline:' + T.gridline + ';--shadow:' + T.shadow +
+      ";display:flex;height:100vh;width:100%;font-family:'Noto Sans TC',system-ui,sans-serif;background:" +
+      T.bg + ';color:' + T.text + ';overflow:hidden';
+
+    var anchor = parse(S.anchor);
+    var hours = Array.from({ length: 24 }, function (_, h) { return { label: pad(h) + ':00' }; });
+
+    // 單一事項在時間格中的定位樣式
+    function evStyle(t, small) {
+      var c = catById(t.categoryId).color;
+      var s = toMin(t.start), e = toMin(t.end);
+      var top = s / 60 * HOUR_HEIGHT;
+      var h = Math.max((e - s) / 60 * HOUR_HEIGHT, 28);
+      return 'position:absolute;left:5px;right:5px;top:' + top + 'px;height:' + h + 'px;background:' +
+        hexA(c, dark ? 0.26 : 0.16) + ';border-left:3px solid ' + c +
+        ';border-radius:6px;padding:' + (small ? '2px 5px' : '4px 8px') +
+        ';overflow:hidden;font-size:' + (small ? '11px' : '12px') +
+        ';line-height:1.2;color:var(--text);box-sizing:border-box';
+    }
+    function evList(dateIso, small) {
+      return todosFor(dateIso).map(function (t) {
+        return { title: t.title, timeLabel: t.start + '–' + t.end, style: evStyle(t, small) };
+      });
+    }
+
+    // 當日
+    var dayEvents = evList(S.anchor, false);
+    var dayNum = anchor.getFullYear() + '年' + (anchor.getMonth() + 1) + '月' + anchor.getDate() + '日';
+    var dayNumStyle = 'font-size:24px;font-weight:500;color:' + (isWeekendDay(anchor) ? 'var(--weekend)' : 'var(--text)');
+    var dayWeekName = WNAMES[anchor.getDay()];
+
+    // 當週
+    var wkStart = addDays(anchor, -anchor.getDay());
+    var weekDates = Array.from({ length: 7 }, function (_, i) { return addDays(wkStart, i); });
+    var weekHeader = weekDates.map(function (d) {
+      var isTd = iso(d) === TODAY;
+      var base = 'display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;font-size:16px;font-weight:500;';
+      var numStyle = base + (isTd ? 'background:var(--accent);color:#fff'
+        : 'color:' + (isWeekendDay(d) ? 'var(--weekend)' : 'var(--text)'));
+      return { name: SHORT[d.getDay()], num: d.getDate(), numStyle: numStyle };
+    });
+    var weekColumns = weekDates.map(function (d) { return { events: evList(iso(d), true) }; });
+
+    // 當月格線（迷你月曆共用同一組起始日）
+    var first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+    var gridStart = addDays(first, -first.getDay());
+    var monthWeekdays = SHORT.map(function (n, i) {
+      return {
+        name: n,
+        style: 'text-align:center;padding:10px 0;font-size:13px;font-weight:500;color:' +
+          ((i === 0 || i === 6) ? 'var(--weekend)' : 'var(--dim)')
+      };
+    });
+    var monthCells = Array.from({ length: 42 }, function (_, i) {
+      var d = addDays(gridStart, i), dIso = iso(d);
+      var inMonth = d.getMonth() === anchor.getMonth();
+      var isTd = dIso === TODAY;
+      var nb = 'display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;font-size:13px;font-weight:500;';
+      var numStyle;
+      if (isTd) numStyle = nb + 'background:var(--accent);color:#fff';
+      else if (!inMonth) numStyle = nb + 'color:var(--dim);opacity:.5';
+      else numStyle = nb + 'color:' + (isWeekendDay(d) ? 'var(--weekend)' : 'var(--text)');
+      var cellStyle = 'border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:5px 6px;overflow:hidden;cursor:pointer;' +
+        (inMonth ? '' : 'background:' + T.out);
+      var ev = todosFor(dIso);
+      var chips = ev.slice(0, MONTH_CHIP_LIMIT).map(function (t) {
+        var c = catById(t.categoryId).color;
+        return {
+          title: t.title,
+          style: 'display:flex;align-items:center;gap:5px;padding:2px 5px;border-radius:4px;background:' +
+            hexA(c, dark ? 0.22 : 0.14) + ';font-size:11px;color:var(--text)',
+          dotStyle: 'width:6px;height:6px;border-radius:50%;flex:none;background:' + c
+        };
+      });
+      return {
+        num: d.getDate(), numStyle: numStyle, cellStyle: cellStyle, chips: chips,
+        hasMore: ev.length > MONTH_CHIP_LIMIT, moreCount: ev.length - MONTH_CHIP_LIMIT, dateIso: dIso
+      };
+    });
+
+    // 迷你月曆
+    var miniLabel = anchor.getFullYear() + '年' + (anchor.getMonth() + 1) + '月';
+    var miniWeekdays = SHORT.map(function (n, i) {
+      return {
+        name: n,
+        style: 'text-align:center;font-size:11px;color:' +
+          ((i === 0 || i === 6) ? 'var(--weekend)' : 'var(--dim)') + ';padding:3px 0'
+      };
+    });
+    var miniCells = Array.from({ length: 42 }, function (_, i) {
+      var d = addDays(gridStart, i), dIso = iso(d);
+      var inMonth = d.getMonth() === anchor.getMonth();
+      var isTd = dIso === TODAY, sel = dIso === S.anchor;
+      var style = 'display:flex;align-items:center;justify-content:center;height:28px;border-radius:50%;font-size:12px;';
+      if (isTd) style += 'background:var(--accent);color:#fff;font-weight:500';
+      else if (sel) style += 'background:' + hexA(T.accent, dark ? 0.3 : 0.16) + ';color:var(--text)';
+      else if (!inMonth) style += 'color:var(--dim);opacity:.45';
+      else style += 'color:' + (isWeekendDay(d) ? 'var(--weekend)' : 'var(--text)');
+      return { num: d.getDate(), style: style, dateIso: dIso };
+    });
+
+    // 分頁與切換鈕
+    function tab(a) {
+      return 'padding:6px 15px;border-radius:7px;font-size:13px;font-weight:500;white-space:nowrap;flex:none;color:' +
+        (a ? 'var(--text)' : 'var(--dim)') + ';' +
+        (a ? 'background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.15)' : '');
+    }
+    function seg(a) {
+      return 'flex:1;padding:6px 0;border-radius:7px;font-size:13px;font-weight:500;white-space:nowrap;color:' +
+        (a ? 'var(--text)' : 'var(--dim)') + ';' +
+        (a ? 'background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.15)' : '');
+    }
+
+    var categories = S.categories.map(function (c) {
+      return {
+        id: c.id, name: c.name,
+        dotStyle: 'width:12px;height:12px;border-radius:4px;flex:none;background:' + c.color
+      };
+    });
+    var swatches = PAL.map(function (c) {
+      return {
+        color: c,
+        style: 'width:32px;height:32px;border-radius:50%;background:' + c + ';' +
+          (S.catForm.color === c ? 'box-shadow:0 0 0 2px var(--surface),0 0 0 4px ' + c : '')
+      };
+    });
+
+    var viewLabel;
+    if (S.view === 'day') viewLabel = dayNum;
+    else if (S.view === 'week') {
+      var a = weekDates[0], b = weekDates[6];
+      viewLabel = (a.getMonth() + 1) + '月' + a.getDate() + '日 – ' + (b.getMonth() + 1) + '月' + b.getDate() + '日';
+    } else viewLabel = anchor.getFullYear() + '年' + (anchor.getMonth() + 1) + '月';
+
+    return {
+      rootStyle: rootStyle,
+      isDay: S.view === 'day', isWeek: S.view === 'week', isMonth: S.view === 'month',
+      viewLabel: viewLabel, hours: hours,
+      dayEvents: dayEvents, dayNum: dayNum, dayNumStyle: dayNumStyle, dayWeekName: dayWeekName,
+      weekHeader: weekHeader, weekColumns: weekColumns,
+      monthWeekdays: monthWeekdays, monthCells: monthCells,
+      miniLabel: miniLabel, miniWeekdays: miniWeekdays, miniCells: miniCells,
+      categories: categories, swatches: swatches,
+      dayTabStyle: tab(S.view === 'day'), weekTabStyle: tab(S.view === 'week'), monthTabStyle: tab(S.view === 'month'),
+      lightBtnStyle: seg(!dark), darkBtnStyle: seg(dark),
+      form: S.form, catForm: S.catForm,
+      showTodoModal: S.showTodoModal, showCatModal: S.showCatModal
+    };
+  }
+
+  // ===== 樣板 =====
+  function map(list, fn) { return list.map(fn).join(''); }
+
+  function hourGutter(v) {
+    return map(v.hours, function (hr) {
+      return '<div style="height:' + HOUR_HEIGHT + 'px;position:relative">' +
+        '<span style="position:absolute;top:-7px;right:9px;font-size:11px;color:var(--dim)">' + hr.label + '</span>' +
+        '</div>';
+    });
+  }
+  function hourLines(v) {
+    return map(v.hours, function () {
+      return '<div style="height:' + HOUR_HEIGHT + 'px;border-top:1px solid var(--gridline)"></div>';
+    });
+  }
+  function eventBlocks(events, timeFontSize) {
+    return map(events, function (ev) {
+      return '<div style="' + ev.style + '">' +
+        '<div style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(ev.title) + '</div>' +
+        '<div style="font-size:' + timeFontSize + ';opacity:.8;overflow:hidden;white-space:nowrap">' + ev.timeLabel + '</div>' +
+        '</div>';
+    });
+  }
+
+  function sidebar(v) {
+    return '<aside style="width:250px;flex:none;border-right:1px solid var(--border);background:var(--surface);display:flex;flex-direction:column;padding:16px 14px;gap:20px;overflow:auto">' +
+      '<div style="display:flex;align-items:center;gap:9px">' +
+        '<div style="width:26px;height:26px;border-radius:7px;background:var(--accent);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px">曆</div>' +
+        '<div style="font-weight:700;font-size:15px;color:var(--text)">行事曆待辦</div>' +
+      '</div>' +
+
+      '<button data-act="openTodo" style="display:flex;align-items:center;justify-content:center;gap:7px;background:var(--accent);color:#fff;font-weight:500;font-size:14px;padding:11px 0;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.25)">' +
+        '<span style="font-size:17px;line-height:1">＋</span>新增待辦事項</button>' +
+
+      '<div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">' +
+          '<div style="font-weight:500;font-size:13px;color:var(--text)">' + v.miniLabel + '</div>' +
+          '<div style="display:flex;gap:2px">' +
+            '<button data-act="prev" style="width:24px;height:24px;border-radius:6px;color:var(--dim);font-size:15px">‹</button>' +
+            '<button data-act="next" style="width:24px;height:24px;border-radius:6px;color:var(--dim);font-size:15px">›</button>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:1px">' +
+          map(v.miniWeekdays, function (w) { return '<div style="' + w.style + '">' + w.name + '</div>'; }) +
+          map(v.miniCells, function (c) {
+            return '<button data-act="selectDate" data-arg="' + c.dateIso + '" style="' + c.style + '">' + c.num + '</button>';
+          }) +
+        '</div>' +
+      '</div>' +
+
+      '<div>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">' +
+          '<div style="font-weight:500;font-size:13px;color:var(--dim);letter-spacing:.02em">事項種類</div>' +
+          '<button data-act="openCat" style="font-size:12px;color:var(--accent);font-weight:500">＋ 新增</button>' +
+        '</div>' +
+        '<div style="display:flex;flex-direction:column;gap:9px">' +
+          map(v.categories, function (cat) {
+            return '<div style="display:flex;align-items:center;gap:9px">' +
+              '<span style="' + cat.dotStyle + '"></span>' +
+              '<span style="font-size:13px;color:var(--text)">' + esc(cat.name) + '</span></div>';
+          }) +
+        '</div>' +
+      '</div>' +
+
+      '<div style="margin-top:auto;padding-top:14px;border-top:1px solid var(--border)">' +
+        '<div style="font-size:12px;color:var(--dim);margin-bottom:8px">外觀</div>' +
+        '<div style="display:flex;background:var(--surface2);border-radius:9px;padding:3px">' +
+          '<button data-act="setLight" style="' + v.lightBtnStyle + '">淺色</button>' +
+          '<button data-act="setDark" style="' + v.darkBtnStyle + '">深色</button>' +
+        '</div>' +
+      '</div>' +
+    '</aside>';
+  }
+
+  function topBar(v) {
+    return '<div style="display:flex;align-items:center;gap:14px;padding:11px 20px;border-bottom:1px solid var(--border);background:var(--surface)">' +
+      '<button data-act="goToday" style="border:1px solid var(--border);border-radius:8px;padding:7px 15px;font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;flex:none">今天</button>' +
+      '<div style="display:flex;gap:2px">' +
+        '<button data-act="prev" style="width:32px;height:32px;border-radius:8px;color:var(--dim);font-size:20px">‹</button>' +
+        '<button data-act="next" style="width:32px;height:32px;border-radius:8px;color:var(--dim);font-size:20px">›</button>' +
+      '</div>' +
+      '<div style="font-size:20px;font-weight:500;color:var(--text)">' + v.viewLabel + '</div>' +
+      '<div style="flex:1"></div>' +
+      '<div style="display:flex;background:var(--surface2);border-radius:9px;padding:3px">' +
+        '<button data-act="setDay" style="' + v.dayTabStyle + '">當日</button>' +
+        '<button data-act="setWeek" style="' + v.weekTabStyle + '">當週</button>' +
+        '<button data-act="setMonth" style="' + v.monthTabStyle + '">當月</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function dayView(v) {
+    return '<div style="flex:1;display:flex;flex-direction:column;min-height:0">' +
+      '<div style="display:flex;align-items:baseline;gap:10px;padding:10px 20px;border-bottom:1px solid var(--border)">' +
+        '<div style="' + v.dayNumStyle + '">' + v.dayNum + '</div>' +
+        '<div style="font-size:14px;color:var(--dim)">' + v.dayWeekName + '</div>' +
+      '</div>' +
+      '<div data-scroll style="flex:1;overflow:auto"><div style="display:flex">' +
+        '<div style="width:62px;flex:none">' + hourGutter(v) + '</div>' +
+        '<div style="flex:1;position:relative;border-left:1px solid var(--border)">' +
+          hourLines(v) +
+          '<div style="position:absolute;inset:0">' + eventBlocks(v.dayEvents, '11px') + '</div>' +
+        '</div>' +
+      '</div></div>' +
+    '</div>';
+  }
+
+  function weekView(v) {
+    return '<div style="flex:1;display:flex;flex-direction:column;min-height:0">' +
+      '<div style="display:flex;border-bottom:1px solid var(--border)">' +
+        '<div style="width:62px;flex:none"></div>' +
+        map(v.weekHeader, function (d) {
+          return '<div style="flex:1;text-align:center;padding:8px 0;border-left:1px solid var(--border)">' +
+            '<div style="font-size:12px;color:var(--dim);margin-bottom:3px">' + d.name + '</div>' +
+            '<div style="' + d.numStyle + '">' + d.num + '</div></div>';
+        }) +
+      '</div>' +
+      '<div data-scroll style="flex:1;overflow:auto"><div style="display:flex">' +
+        '<div style="width:62px;flex:none">' + hourGutter(v) + '</div>' +
+        map(v.weekColumns, function (col) {
+          return '<div style="flex:1;position:relative;border-left:1px solid var(--border)">' +
+            hourLines(v) +
+            '<div style="position:absolute;inset:0">' + eventBlocks(col.events, '10px') + '</div></div>';
+        }) +
+      '</div></div>' +
+    '</div>';
+  }
+
+  function monthView(v) {
+    return '<div style="flex:1;display:flex;flex-direction:column;min-height:0">' +
+      '<div style="display:grid;grid-template-columns:repeat(7,1fr);border-bottom:1px solid var(--border)">' +
+        map(v.monthWeekdays, function (w) { return '<div style="' + w.style + '">' + w.name + '</div>'; }) +
+      '</div>' +
+      '<div style="flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:1fr;border-left:1px solid var(--border)">' +
+        map(v.monthCells, function (cell) {
+          return '<div data-act="selectDate" data-arg="' + cell.dateIso + '" style="' + cell.cellStyle + '">' +
+            '<div style="display:flex;justify-content:center;margin-bottom:3px">' +
+              '<span style="' + cell.numStyle + '">' + cell.num + '</span></div>' +
+            '<div style="display:flex;flex-direction:column;gap:2px">' +
+              map(cell.chips, function (chip) {
+                return '<div style="' + chip.style + '">' +
+                  '<span style="' + chip.dotStyle + '"></span>' +
+                  '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(chip.title) + '</span></div>';
+              }) +
+              (cell.hasMore
+                ? '<div style="font-size:11px;color:var(--dim);padding-left:5px">還有 ' + cell.moreCount + ' 項</div>'
+                : '') +
+            '</div></div>';
+        }) +
+      '</div>' +
+    '</div>';
+  }
+
+  var FIELD_STYLE = 'width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface2);color:var(--text);font-size:14px';
+  var LABEL_STYLE = 'font-size:12px;color:var(--dim);margin-bottom:6px';
+  var CANCEL_STYLE = 'padding:9px 18px;border-radius:9px;font-size:14px;font-weight:500;color:var(--text);border:1px solid var(--border)';
+  var SAVE_STYLE = 'padding:9px 22px;border-radius:9px;font-size:14px;font-weight:500;background:var(--accent);color:#fff';
+
+  function todoModal(v) {
+    var f = v.form;
+    return '<div data-act="closeTodo" style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px">' +
+      '<div id="todo-modal" data-act="stop" style="width:440px;max-width:100%;background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:24px;max-height:90vh;overflow:auto">' +
+        '<div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:20px">新增待辦事項</div>' +
+
+        '<div style="margin-bottom:16px">' +
+          '<div style="' + LABEL_STYLE + '">主旨</div>' +
+          '<input type="text" name="title" value="' + esc(f.title) + '" placeholder="要做什麼？" style="' + FIELD_STYLE + '" />' +
+        '</div>' +
+
+        '<div style="margin-bottom:16px">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">' +
+            '<div style="font-size:12px;color:var(--dim)">事項種類</div>' +
+            '<button data-act="openCat" style="font-size:12px;color:var(--accent);font-weight:500">＋ 新增種類</button>' +
+          '</div>' +
+          '<select name="categoryId" style="' + FIELD_STYLE + '">' +
+            map(v.categories, function (cat) {
+              return '<option value="' + cat.id + '"' + (cat.id === f.categoryId ? ' selected' : '') + '>' + esc(cat.name) + '</option>';
+            }) +
+          '</select>' +
+        '</div>' +
+
+        '<div style="margin-bottom:16px">' +
+          '<div style="' + LABEL_STYLE + '">日期</div>' +
+          '<input type="date" name="date" value="' + esc(f.date) + '" style="' + FIELD_STYLE + '" />' +
+          '<div style="font-size:11px;color:var(--dim);margin-top:5px">活動不跨日、不指定週期</div>' +
+        '</div>' +
+
+        '<div style="display:flex;gap:12px;margin-bottom:8px">' +
+          '<div style="flex:1"><div style="' + LABEL_STYLE + '">起時</div>' +
+            '<input type="time" name="start" value="' + esc(f.start) + '" style="' + FIELD_STYLE + '" /></div>' +
+          '<div style="flex:1"><div style="' + LABEL_STYLE + '">迄時</div>' +
+            '<input type="time" name="end" value="' + esc(f.end) + '" style="' + FIELD_STYLE + '" /></div>' +
+        '</div>' +
+
+        (f.error ? '<div style="font-size:12px;color:var(--weekend);margin-bottom:8px">' + esc(f.error) + '</div>' : '') +
+
+        '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px">' +
+          '<button data-act="closeTodo" style="' + CANCEL_STYLE + '">取消</button>' +
+          '<button data-act="saveTodo" style="' + SAVE_STYLE + '">儲存</button>' +
+        '</div>' +
+      '</div></div>';
+  }
+
+  function catModal(v) {
+    var f = v.catForm;
+    return '<div data-act="closeCat" style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px">' +
+      '<div id="cat-modal" data-act="stop" style="width:380px;max-width:100%;background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:24px">' +
+        '<div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:20px">新增事項種類</div>' +
+        '<div style="margin-bottom:18px">' +
+          '<div style="' + LABEL_STYLE + '">名稱</div>' +
+          '<input type="text" name="name" value="' + esc(f.name) + '" placeholder="例如：旅遊" style="' + FIELD_STYLE + '" />' +
+        '</div>' +
+        '<div style="margin-bottom:8px">' +
+          '<div style="font-size:12px;color:var(--dim);margin-bottom:9px">顏色</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:10px">' +
+            map(v.swatches, function (sw) {
+              return '<button data-act="pickColor" data-arg="' + sw.color + '" style="' + sw.style + '"></button>';
+            }) +
+          '</div>' +
+        '</div>' +
+        (f.error ? '<div style="font-size:12px;color:var(--weekend);margin-top:8px">' + esc(f.error) + '</div>' : '') +
+        '<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px">' +
+          '<button data-act="closeCat" style="' + CANCEL_STYLE + '">取消</button>' +
+          '<button data-act="saveCat" style="' + SAVE_STYLE + '">儲存</button>' +
+        '</div>' +
+      '</div></div>';
+  }
+
+  function template(v) {
+    var main = '<main style="flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg)">' +
+      topBar(v) +
+      (v.isDay ? dayView(v) : '') +
+      (v.isWeek ? weekView(v) : '') +
+      (v.isMonth ? monthView(v) : '') +
+      '</main>';
+    return '<div style="' + v.rootStyle + '">' + sidebar(v) + main + '</div>' +
+      (v.showTodoModal ? todoModal(v) : '') +
+      (v.showCatModal ? catModal(v) : '');
+  }
+
+  // ===== 渲染 =====
+  var root = document.getElementById('app');
+  var lastView = null;
+
+  function render() {
+    var scrollEl = root.querySelector('[data-scroll]');
+    var prevScroll = scrollEl ? scrollEl.scrollTop : null;
+    var viewChanged = state.view !== lastView;
+
+    root.innerHTML = template(computeVals());
+
+    var nextScroll = root.querySelector('[data-scroll]');
+    if (nextScroll) {
+      // 切換檢視（或首次進入時間格）捲到預設時刻，否則沿用原捲動位置
+      nextScroll.scrollTop = (viewChanged || prevScroll === null)
+        ? DEFAULT_SCROLL_HOUR * HOUR_HEIGHT
+        : prevScroll;
+    }
+    lastView = state.view;
+  }
+
+  function setState(patch) {
+    Object.assign(state, patch);
+    render();
+  }
+
+  // 重新渲染會重建 DOM，因此任何操作前先把 Modal 內尚未寫回的輸入值同步進 state
+  function syncForms() {
+    var m = root.querySelector('#todo-modal');
+    if (m) {
+      state.form = {
+        title: m.querySelector('[name=title]').value,
+        categoryId: m.querySelector('[name=categoryId]').value,
+        date: m.querySelector('[name=date]').value,
+        start: m.querySelector('[name=start]').value,
+        end: m.querySelector('[name=end]').value,
+        error: state.form.error
+      };
+    }
+    var c = root.querySelector('#cat-modal');
+    if (c) {
+      state.catForm = {
+        name: c.querySelector('[name=name]').value,
+        color: state.catForm.color,
+        error: state.catForm.error
+      };
+    }
+  }
+
+  // ===== 行為 =====
+  var actions = {
+    stop: function () { /* Modal 內容區：吃掉點擊，避免關閉 */ },
+
+    setDay: function () { setState({ view: 'day' }); },
+    setWeek: function () { setState({ view: 'week' }); },
+    setMonth: function () { setState({ view: 'month' }); },
+    goToday: function () { setState({ anchor: TODAY }); },
+    selectDate: function (dateIso) { setState({ anchor: dateIso, view: 'day' }); },
+    prev: function () { shift(-1); },
+    next: function () { shift(1); },
+
+    setLight: function () { setState({ dark: false }); },
+    setDark: function () { setState({ dark: true }); },
+
+    openTodo: function () {
+      setState({
+        showTodoModal: true,
+        form: {
+          title: '', categoryId: state.categories[0].id, date: state.anchor,
+          start: '09:00', end: '10:00', error: ''
+        }
+      });
+    },
+    closeTodo: function () { setState({ showTodoModal: false }); },
+    saveTodo: function () {
+      var f = state.form;
+      if (!f.title.trim()) return setState({ form: Object.assign({}, f, { error: '請輸入主旨' }) });
+      if (!f.date) return setState({ form: Object.assign({}, f, { error: '請選擇日期' }) });
+      if (toMin(f.end) <= toMin(f.start)) {
+        return setState({ form: Object.assign({}, f, { error: '迄時必須晚於起時（活動不跨日）' }) });
+      }
+      var t = {
+        id: 't' + Date.now(), title: f.title.trim(), categoryId: f.categoryId,
+        date: f.date, start: f.start, end: f.end
+      };
+      setState({ todos: state.todos.concat([t]), showTodoModal: false, anchor: f.date });
+    },
+
+    openCat: function () {
+      setState({ showCatModal: true, catForm: { name: '', color: PAL[0], error: '' } });
+    },
+    closeCat: function () { setState({ showCatModal: false }); },
+    pickColor: function (color) {
+      setState({ catForm: Object.assign({}, state.catForm, { color: color }) });
+    },
+    saveCat: function () {
+      var f = state.catForm;
+      if (!f.name.trim()) return setState({ catForm: Object.assign({}, f, { error: '請輸入名稱' }) });
+      var c = { id: 'c' + Date.now(), name: f.name.trim(), color: f.color };
+      setState({
+        categories: state.categories.concat([c]),
+        showCatModal: false,
+        form: Object.assign({}, state.form, { categoryId: c.id })
+      });
+    }
+  };
+
+  function shift(dir) {
+    var d = parse(state.anchor), v = state.view;
+    if (v === 'day') setState({ anchor: iso(addDays(d, dir)) });
+    else if (v === 'week') setState({ anchor: iso(addDays(d, dir * 7)) });
+    else setState({ anchor: iso(addMonths(d, dir)) });
+  }
+
+  root.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]');
+    if (!el) return;
+    var fn = actions[el.dataset.act];
+    if (!fn) {
+      console.warn('未知的操作：' + el.dataset.act);
+      return;
+    }
+    syncForms();
+    fn(el.dataset.arg);
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
