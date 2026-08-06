@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.run/
+*.log
+bash.exe.stackdump
+
+# 對話紀錄檔預設不納入 git（全域規範），過程紀錄 docs/process-log.html 不在此列
+docs/chat-history*
